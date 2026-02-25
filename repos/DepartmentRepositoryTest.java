@@ -67,7 +67,7 @@ public class DepartmentRepositoryTest {
     }
 
     @Test
-    void testFindByEmpTypeId_EmpTypeIdAndIsActive() {
+    void testFindActiveDepartmentNamesWithTypes() {
         Department dept = new Department();
         dept.setDepartment_name("IT");
         dept.setIsActive(1);
@@ -75,8 +75,9 @@ public class DepartmentRepositoryTest {
         entityManager.persist(dept);
         entityManager.flush();
 
-        List<Department> results = departmentRepository.findByEmpTypeId_EmpTypeIdAndIsActive(empType.getEmp_type_id(), 1);
+        List<com.employee.dto.GenericDropdownDTO> results = departmentRepository.findActiveDepartmentNamesWithTypes();
         assertThat(results).hasSize(1);
+        assertThat(results.get(0).getName()).contains("IT");
     }
 
     @Test

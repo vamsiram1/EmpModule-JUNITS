@@ -96,6 +96,7 @@ public class EmpFamilyDetailsRepositoryTest {
         family.setNationality("Indian");
         family.setRelation_id(relation);
         family.setIs_active(1);
+        family.setCreated_by(1);
         family.setCreated_date(LocalDateTime.now());
         entityManager.persist(family);
         

@@ -66,6 +66,10 @@ class SkillTestDetailsServiceTest {
     private SkillTestApprovalRepository skillTestApprovalRepository;
     @Mock
     private OrientationGroupRepository orientationGroupRepository;
+    @Mock
+    private com.employee.repository.OrientationRepository orientationRepository;
+    @Mock
+    private com.employee.repository.EmpDetailsRepository empDetailsRepository;
 
     @InjectMocks
     private SkillTestDetailsService skillTestDetailsService;
@@ -159,10 +163,14 @@ class SkillTestDetailsServiceTest {
     @Test
     void testSaveSkillTestDetails_InvalidAadhaar() {
         when(employeeRepository.findById(1)).thenReturn(Optional.of(employee));
-        requestDto.setAadhaarNo(123L); // Too short
+        // The service checks uniqueness before length — mock both existsBy calls
+        when(skillTestDetailsRepository.existsByAadhaar_no(anyLong())).thenReturn(false);
+        when(empDetailsRepository.existsByAdhaar_no(anyLong())).thenReturn(false);
+
+        requestDto.setAadhaarNo(123L); // Too short → fails the 12-digit regex
         assertThrows(ResourceNotFoundException.class, () -> skillTestDetailsService.saveSkillTestDetails(requestDto, 1));
 
-        requestDto.setAadhaarNo(123456789012L); // Verhoeff fails
+        requestDto.setAadhaarNo(123456789012L); // 12 digits but Verhoeff checksum fails
         assertThrows(ResourceNotFoundException.class, () -> skillTestDetailsService.saveSkillTestDetails(requestDto, 1));
     }
 
@@ -291,9 +299,9 @@ class SkillTestDetailsServiceTest {
         when(employeeRepository.findById(1)).thenReturn(Optional.of(employee));
         when(skillTestDetailsRepository.findMaxTempPayrollIdByKey(anyString())).thenReturn(null);
         when(employeeRepository.findMaxTempPayrollIdByKey(anyString())).thenReturn(null);
-        
-        requestDto.setAadhaarNo(null); // Skip validation
-        
+
+        requestDto.setAadhaarNo(null); // Skip Aadhaar validation
+
         // Set all IDs
         requestDto.setGenderId(1);
         requestDto.setQualificationId(1);
@@ -305,25 +313,36 @@ class SkillTestDetailsServiceTest {
         requestDto.setEmp_structure_id(1);
         requestDto.setEmpTypeId(1);
         requestDto.setGroupId(1);
+        // cmpsId=1: service calls campusrepository.findById(1) TWICE —
+        // once to derive the baseKey for the counter, and once for detailCampus.
+        // We must return a Campus with a valid non-zero code BOTH times.
         requestDto.setCmpsId(1);
         requestDto.setCityId(1);
         requestDto.setBuildingId(1);
-        
-        // Mock all repos
+
+        // Campus with valid code so the "code == null || code == 0" guard passes
+        Campus validCampus = new Campus();
+        validCampus.setCampusId(1);
+        validCampus.setCode(123);
+        when(campusrepository.findById(1)).thenReturn(Optional.of(validCampus));
+
+        // Mock all other repos
         when(genderRepository.findById(1)).thenReturn(Optional.of(new Gender()));
         when(qualificationRepository.findById(1)).thenReturn(Optional.of(new Qualification()));
         when(joiningAsRepository.findById(1)).thenReturn(Optional.of(new JoiningAs()));
         when(streamRepository.findById(1)).thenReturn(Optional.of(new Stream()));
-        when(subjectRepository.findById(1)).thenReturn(Optional.of(new Subject()));
+        Subject mockSubject = new Subject();
+        mockSubject.setSubject_id(1);
+        mockSubject.setSubject_name("Science "); // with trailing space to test trim logic
+        when(subjectRepository.findById(1)).thenReturn(Optional.of(mockSubject));
         when(employeeLevelRepository.findById(1)).thenReturn(Optional.of(new EmployeeLevel()));
         when(graderepository.findById(1)).thenReturn(Optional.of(new Grade()));
         when(structurerepository.findById(1)).thenReturn(Optional.of(new Structure()));
         when(employeeTypeRepository.findById(1)).thenReturn(Optional.of(new EmployeeType()));
         when(orientationGroupRepository.findById(1)).thenReturn(Optional.of(new OrientationGroup()));
-        when(campusrepository.findById(1)).thenReturn(Optional.of(new Campus()));
         when(cityRepository.findById(1)).thenReturn(Optional.of(new City()));
         when(buildingRepository.findById(1)).thenReturn(Optional.of(new Building()));
-        
+
         when(skillTestDetailsRepository.save(any())).thenAnswer(i -> {
             SkillTestDetails saved = (SkillTestDetails) i.getArguments()[0];
             saved.setSkillTestDetlId(100);

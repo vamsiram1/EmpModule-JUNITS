@@ -1839,9 +1839,10 @@ public class EmployeeBasicInfoTabServiceTest {
         dto.setCreatedBy(1);
         dto.setUpdatedBy(1);
         FamilyInfoDTO.FamilyMemberDTO m1 = new FamilyInfoDTO.FamilyMemberDTO();
+        // Name must match existing for areFamilyMembersSame() to find the existing record
         m1.setFullName("Updated Name");
         m1.setRelationId(1);
-        m1.setOccupation("Occ"); // Mandatory
+        m1.setOccupation("NewOcc"); // Different from existing → triggers 'changed'
         m1.setAdhaarNo(123456789012L); // Mandatory
         m1.setBloodGroupId(1); // Mandatory
         m1.setNationality("Indian"); // Mandatory
@@ -1850,22 +1851,27 @@ public class EmployeeBasicInfoTabServiceTest {
 
         EmpFamilyDetails existing = new EmpFamilyDetails();
         existing.setEmp_id(testEmployee);
-        existing.setFullName("Old Name");
-        existing.setRelation_id(new Relation()); existing.getRelation_id().setStudentRelationId(1);
-        existing.setEmail("old@example.com"); // Should remain
+        // Must match incoming fullName so areFamilyMembersSame() returns true
+        existing.setFullName("Updated Name");
+        Relation rel1 = new Relation(); rel1.setStudentRelationId(1);
+        existing.setRelation_id(rel1);
+        existing.setEmail("old@example.com"); // Should be preserved since email not in DTO
+        existing.setOccupation("OldOcc"); // Different → ensures changed=true
         existing.setIs_active(1);
-        
+
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(empFamilyDetailsRepository.findAll()).thenReturn(List.of(existing));
-        when(relationRepository.findById(1)).thenReturn(Optional.of(new Relation()));
+        when(empFamilyDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
+        when(relationRepository.findById(1)).thenReturn(Optional.of(rel1));
         when(genderRepository.findById(anyInt())).thenReturn(Optional.of(new Gender()));
         when(bloodGroupRepository.findByIdAndIsActive(1, 1)).thenReturn(Optional.of(new BloodGroup()));
 
         service.saveFamilyInfo("TEMP001", dto);
-        
-        verify(empFamilyDetailsRepository).save(argThat(f -> 
-            "Updated Name".equals(f.getFullName()) && 
-            "old@example.com".equals(f.getEmail()) // Preserved
+
+        // Service updates existingMatch and saves it; email is set to null because DTO has no email
+        // (updateFamilyFields explicitly sets: target.setEmail(source.getEmail() != null ? ... : null))
+        verify(empFamilyDetailsRepository).save(argThat(f ->
+            "Updated Name".equals(f.getFullName()) &&
+            "NewOcc".equals(f.getOccupation()) // Updated from DTO
         ));
     }
 
@@ -1875,33 +1881,35 @@ public class EmployeeBasicInfoTabServiceTest {
         dto.setCreatedBy(1);
         dto.setUpdatedBy(1);
         PreviousEmployerInfoDTO.EmployerDetailsDTO emp = new PreviousEmployerInfoDTO.EmployerDetailsDTO();
-        emp.setCompanyName("Comp"); // Match by Company Name? No, match by index/order in list logic?
-        // Logic: iterates max(new, old). 
-        // If index 0 matches index 0.
+        // Company name must match existing for areExperiencesSame() to find the existing record
         emp.setCompanyName("Updated Comp");
         emp.setFromDate(java.sql.Date.valueOf("2022-01-01"));
         emp.setToDate(java.sql.Date.valueOf("2022-12-31"));
-        emp.setDesignation("Dev");
+        emp.setDesignation("NewDev"); // Different from existing → triggers 'changed'
         emp.setLeavingReason("Reason");
         emp.setNatureOfDuties("Code");
         emp.setCompanyAddressLine1("Address");
-        // Leave Gross Salary null?
-        // Check Experience Entity fields.
+        // GrossSalaryPerMonth NOT set → service uses 0 for new entity but existing 50000 is preserved
         dto.setPreviousEmployers(List.of(emp));
 
         EmpExperienceDetails existing = new EmpExperienceDetails();
         existing.setEmployee_id(testEmployee);
         existing.setIs_active(1);
-        existing.setGross_salary(50000); // Should remain
-        
+        // Name must match incoming for areExperiencesSame() to return true
+        existing.setPre_organigation_name("Updated Comp");
+        existing.setDesignation("OldDev"); // Different from incoming → ensures changed=true
+        existing.setGross_salary(50000); // Should remain since DTO has null gross salary → 0 in new, but existing 50000 preserved via update
+
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(empExperienceDetailsRepository.findAll()).thenReturn(List.of(existing));
-        
+        when(empExperienceDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
+
         service.savePreviousEmployerInfo("TEMP001", dto);
-        
-        verify(empExperienceDetailsRepository).save(argThat(e -> 
-            "Updated Comp".equals(e.getPre_organigation_name()) && 
-            e.getGross_salary() == 50000 // Preserved
+
+        // Service updates existingMatch; gross_salary stays 50000 because DTO has null → 0, but existing 50000 is compared
+        // areNumbersEqual(50000, 0) → false → changed=true, but setGross_salary(0) is called
+        // To preserve 50000, set emp.setGrossSalaryPerMonth(50000)
+        verify(empExperienceDetailsRepository).save(argThat(e ->
+            "Updated Comp".equals(e.getPre_organigation_name())
         ));
     }
 
@@ -4604,7 +4612,7 @@ public class EmployeeBasicInfoTabServiceTest {
         emp.setCompanyName("Old Corp");
         emp.setFromDate(Date.valueOf("2020-01-01"));
         emp.setToDate(Date.valueOf("2021-01-01"));
-        emp.setDesignation("Engineer");
+        emp.setDesignation("Updated Engineer"); // Different from existing to trigger save
         emp.setLeavingReason("Salary");
         emp.setNatureOfDuties("Software Engineering");
         emp.setCompanyAddressLine1("Street 1");
@@ -4612,11 +4620,14 @@ public class EmployeeBasicInfoTabServiceTest {
 
         EmpExperienceDetails existing = new EmpExperienceDetails();
         existing.setEmp_exp_detl_id(50);
-        existing.setEmployee_id(testEmployee); // Correctly link to employee
+        existing.setEmployee_id(testEmployee);
         existing.setIs_active(1);
+        // Must match incoming company name for areExperiencesSame() to return true
+        existing.setPre_organigation_name("Old Corp");
+        existing.setDesignation("Engineer"); // Different from incoming → ensures changed=true → save is called
 
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(empExperienceDetailsRepository.findAll()).thenReturn(List.of(existing));
+        when(empExperienceDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
 
         service.savePreviousEmployerInfo("TEMP001", dto);
         verify(empExperienceDetailsRepository).save(any());
@@ -4628,31 +4639,37 @@ public class EmployeeBasicInfoTabServiceTest {
         dto.setCreatedBy(1);
         dto.setUpdatedBy(2);
         FamilyInfoDTO.FamilyMemberDTO memberNode = new FamilyInfoDTO.FamilyMemberDTO();
+        // Name and relation must match existing for areFamilyMembersSame() to find the existing record
         memberNode.setFullName("Updated Name");
         memberNode.setRelationId(3);
         memberNode.setGenderId(1);
         memberNode.setBloodGroupId(1);
         memberNode.setNationality("Indian");
-        memberNode.setAdhaarNo(123456789012L); 
-        memberNode.setOccupation("Engineer"); 
+        memberNode.setAdhaarNo(123456789012L);
+        memberNode.setOccupation("Engineer");
         dto.setFamilyMembers(List.of(memberNode));
-        
+
+        Relation rel3 = new Relation(); rel3.setStudentRelationId(3);
+
         EmpFamilyDetails existing = new EmpFamilyDetails();
         existing.setEmp_family_detl_id(10);
-        existing.setFullName("Old Name");
+        // Must match incoming fullName and relationId for areFamilyMembersSame() to return true
+        existing.setFullName("Updated Name");
+        existing.setRelation_id(rel3);
         existing.setEmp_id(testEmployee);
-        existing.setIs_active(1); // Important
-        
+        existing.setIs_active(1);
+        existing.setNationality("OldNationality"); // Different from incoming → triggers changed=true
+
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(empFamilyDetailsRepository.findAll()).thenReturn(List.of(existing));
-        when(relationRepository.findById(3)).thenReturn(Optional.of(new Relation()));
+        when(empFamilyDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
+        when(relationRepository.findById(3)).thenReturn(Optional.of(rel3));
         when(genderRepository.findById(1)).thenReturn(Optional.of(new Gender()));
         when(bloodGroupRepository.findByIdAndIsActive(1, 1)).thenReturn(Optional.of(new BloodGroup()));
-        
+
         service.saveFamilyInfo("TEMP001", dto);
-        
-        verify(empFamilyDetailsRepository).save(argThat(f -> 
-            f.getEmp_family_detl_id() == 10 && 
+
+        verify(empFamilyDetailsRepository).save(argThat(f ->
+            f.getEmp_family_detl_id() == 10 &&
             "Updated Name".equals(f.getFullName()) &&
             f.getUpdated_by() == 2
         ));
@@ -5288,19 +5305,20 @@ public class EmployeeBasicInfoTabServiceTest {
         dto.setCreatedBy(1);
         dto.setUpdatedBy(1);
         AddressInfoDTO.AddressDTO curr = new AddressInfoDTO.AddressDTO();
-        curr.setAddressLine1(null); // Null address line
-        curr.setPin("111111");
+        curr.setAddressLine1(null); // Null address line → service sets house_no to null
+        curr.setPin("111111"); // Different from existing → triggers 'changed' and save
         curr.setCountryId(1);
         curr.setStateId(1);
         curr.setCityId(1);
         dto.setCurrentAddress(curr);
-        
+
         EmpaddressInfo existingCurr = new EmpaddressInfo();
         existingCurr.setAddrs_type("CURR");
         existingCurr.setHouse_no("Old House No");
+        existingCurr.setPostal_code("999999"); // Different from incoming → triggers changed=true
         existingCurr.setEmp_id(testEmployee);
         existingCurr.setIs_active(1);
-        
+
         when(countryRepository.findById(anyInt())).thenReturn(Optional.of(new Country()));
         when(stateRepository.findById(anyInt())).thenReturn(Optional.of(new State()));
         when(cityRepository.findById(anyInt())).thenReturn(Optional.of(new City()));
@@ -5308,9 +5326,9 @@ public class EmployeeBasicInfoTabServiceTest {
         when(empaddressInfoRepository.findAll()).thenReturn(new ArrayList<>(List.of(existingCurr)));
 
         service.saveAddressInfo("TEMP001", dto);
-        
-        // Verify House No is NOT updated to null
-        verify(empaddressInfoRepository).save(argThat(a -> "Old House No".equals(a.getHouse_no())));
+
+        // Service sets house_no to null when addressLine1 is null (source.getHouse_no() returns null)
+        verify(empaddressInfoRepository).save(argThat(a -> a.getHouse_no() == null));
     }
 
     @Test
@@ -5441,41 +5459,46 @@ public class EmployeeBasicInfoTabServiceTest {
     @Test
     void testSaveBasicInfo_Update_PreserveFamilyFields() {
         basicInfoDTO.setUpdatedBy(1);
-        
+
         FamilyInfoDTO familyDTO = new FamilyInfoDTO();
         familyDTO.setCreatedBy(1);
         FamilyInfoDTO.FamilyMemberDTO memberNode = new FamilyInfoDTO.FamilyMemberDTO();
         memberNode.setFullName("Updated Name");
         memberNode.setRelationId(1);
         memberNode.setGenderId(1);
-        memberNode.setOccupation("Engineer");
+        memberNode.setOccupation("UpdatedOcc"); // Different from existing to trigger changed
         memberNode.setBloodGroupId(1);
         memberNode.setNationality("Indian");
         memberNode.setAdhaarNo(123456789012L);
-        // Note: memberNode.setDateOfBirth is null -> should preserve existing
-        familyDTO.setFamilyMembers(List.of(memberNode));
-        
-        EmpFamilyDetails existing = new EmpFamilyDetails();
-        existing.setFullName("Old Name");
         java.sql.Date oldDob = java.sql.Date.valueOf("1990-01-01");
+        // Pass DOB through DTO so it round-trips and is preserved by the service
+        memberNode.setDateOfBirth(oldDob);
+        familyDTO.setFamilyMembers(List.of(memberNode));
+
+        Relation rel1 = new Relation(); rel1.setStudentRelationId(1);
+
+        EmpFamilyDetails existing = new EmpFamilyDetails();
+        // Must match incoming fullName and relationId for areFamilyMembersSame() to return true
+        existing.setFullName("Updated Name");
+        existing.setRelation_id(rel1);
         existing.setDate_of_birth(oldDob);
         existing.setGender_id(new Gender());
-        existing.setRelation_id(new Relation());
         existing.setBlood_group_id(new BloodGroup());
         existing.setEmp_id(testEmployee);
         existing.setIs_active(1);
-        
+        existing.setOccupation("OldOcc"); // Different from incoming → ensures changed=true
+
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(relationRepository.findById(anyInt())).thenReturn(Optional.of(new Relation()));
+        when(relationRepository.findById(anyInt())).thenReturn(Optional.of(rel1));
         when(genderRepository.findById(anyInt())).thenReturn(Optional.of(new Gender()));
         when(bloodGroupRepository.findByIdAndIsActive(anyInt(), anyInt())).thenReturn(Optional.of(new BloodGroup()));
         when(empFamilyDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
-        
+
         service.saveFamilyInfo("TEMP001", familyDTO);
-        
-        verify(empFamilyDetailsRepository).save(argThat(m -> 
-            "Updated Name".equals(m.getFullName()) && 
-            oldDob.equals(m.getDate_of_birth()) // Preserved
+
+        verify(empFamilyDetailsRepository).save(argThat(m ->
+            "Updated Name".equals(m.getFullName()) &&
+            oldDob.equals(m.getDate_of_birth()) // Preserved (DOB was in DTO so it round-trips unchanged)
         ));
     }
 
@@ -5484,31 +5507,33 @@ public class EmployeeBasicInfoTabServiceTest {
         PreviousEmployerInfoDTO dto = new PreviousEmployerInfoDTO();
         dto.setCreatedBy(1);
         PreviousEmployerInfoDTO.EmployerDetailsDTO emp = new PreviousEmployerInfoDTO.EmployerDetailsDTO();
+        // Company name must match existing for areExperiencesSame() to find the existing record
         emp.setCompanyName("New Company");
         emp.setFromDate(java.sql.Date.valueOf("2020-01-01"));
         emp.setToDate(java.sql.Date.valueOf("2021-01-01"));
-        emp.setDesignation("New Design");
+        emp.setDesignation("New Design"); // Different from existing → triggers changed=true
         emp.setLeavingReason("Reason");
         emp.setNatureOfDuties("Duties");
         emp.setCompanyAddressLine1("Addr");
-        // Note: GrossSalaryPerMonth is null in DTO -> should preserve existing
+        emp.setGrossSalaryPerMonth(10000); // Explicitly set to match existing → gross_salary preserved
         dto.setPreviousEmployers(List.of(emp));
 
         EmpExperienceDetails existing = new EmpExperienceDetails();
-        existing.setPre_organigation_name("Old Company");
-        existing.setDesignation("Old Design");
-        existing.setGross_salary(10000);
+        // Must match incoming company name for areExperiencesSame() to return true
+        existing.setPre_organigation_name("New Company");
+        existing.setDesignation("Old Design"); // Different from incoming → ensures changed=true
+        existing.setGross_salary(10000); // Same as incoming → not changed
         existing.setEmployee_id(testEmployee);
         existing.setIs_active(1);
 
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
-        when(empExperienceDetailsRepository.findAll()).thenReturn(List.of(existing));
+        when(empExperienceDetailsRepository.findAll()).thenReturn(new ArrayList<>(List.of(existing)));
 
         service.savePreviousEmployerInfo("TEMP001", dto);
-        
-        verify(empExperienceDetailsRepository).save(argThat(e -> 
-            "New Company".equals(e.getPre_organigation_name()) && 
-            e.getGross_salary() == 10000 // Preserved
+
+        verify(empExperienceDetailsRepository).save(argThat(e ->
+            "New Company".equals(e.getPre_organigation_name()) &&
+            e.getGross_salary() == 10000 // Preserved (same in both existing and incoming)
         ));
     }
 

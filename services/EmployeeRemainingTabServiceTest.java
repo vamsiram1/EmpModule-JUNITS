@@ -3311,36 +3311,37 @@ public class EmployeeRemainingTabServiceTest {
         QualificationDTO dto = new QualificationDTO();
         QualificationDTO.QualificationDetailsDTO qualDTO = new QualificationDTO.QualificationDetailsDTO();
         qualDTO.setQualificationId(10);
+        qualDTO.setUniversity("New University"); // Different from existing → triggers change
         dto.setQualifications(List.of(qualDTO));
-        
+
         EmpQualification existing = new EmpQualification();
         existing.setEmp_qualification_id(10);
-        
+
         Qualification q = new Qualification();
         q.setQualification_id(10);
         q.setQualification_name("Old");
         existing.setQualification_id(q);
-        
+
+        existing.setUniversity("Old University"); // Different from incoming → ensures changed=true
         existing.setEmp_id(testEmployee);
         existing.setIs_active(1);
-        
+
         // Use a mutable list to allow remove() operation in service
         List<EmpQualification> existingList = new ArrayList<>();
         existingList.add(existing);
-        
+
         when(employeeRepository.findByTempPayrollId("TEMP001")).thenReturn(Optional.of(testEmployee));
         when(empQualificationRepository.findAll()).thenReturn(existingList);
         when(empQualificationRepository.save(any(EmpQualification.class))).thenAnswer(i -> i.getArguments()[0]);
         when(empDocTypeRepository.findByDocName(anyString())).thenReturn(Optional.of(new EmpDocType()));
         when(empDocumentsRepository.findMultipleByEmpIdAndPathPattern(anyInt(), anyString())).thenReturn(new ArrayList<>());
-        
+
         // Mock Qualification repo potentially needed if finding by ID
         when(qualificationRepository.findById(10)).thenReturn(Optional.of(q));
 
         service.saveQualification("TEMP001", dto);
-        
-        // Verification: Check if updated. 
-        // Fix NPE in matcher by using Objects.equals or checking for null
+
+        // Verification: service should save the existing record with the updated university
         verify(empQualificationRepository).save(argThat(eql -> java.util.Objects.equals(eql.getEmp_qualification_id(), 10)));
     }
 

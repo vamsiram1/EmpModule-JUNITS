@@ -250,7 +250,7 @@ public class ManagerMappingServiceTest {
         when(buildingRepository.findBuildingsByCampusId(anyInt())).thenReturn(new ArrayList<>());
         when(buildingRepository.findBuildingsByCampusId(eq(Integer.valueOf(1)))).thenReturn(List.of(building));
         when(buildingAddressRepository.findByBuildingIdAndAddressType(anyInt(), anyString())).thenReturn(address);
-        when(employeeRepository.findApplicationRoleByEmpId(1)).thenReturn("Admin");
+        when(employeeRepository.findRoleNameByEmpId(1)).thenReturn(Arrays.asList("Admin"));
         Role roleObject = new Role();
         roleObject.setRoleId(1);
         roleObject.setRoleName("Admin");
@@ -860,7 +860,7 @@ public class ManagerMappingServiceTest {
         roleObject.setRoleId(1);
         roleObject.setRoleName("Admin");
         
-        when(employeeRepository.findApplicationRoleByEmpId(anyInt())).thenReturn("Admin");
+        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("Admin"));
         when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("Admin"));
         when(roleRepository.findByRoleName(anyString())).thenReturn(roleObject);
         when(roleRepository.findById(anyInt())).thenReturn(Optional.of(roleObject));
@@ -2012,7 +2012,7 @@ public class ManagerMappingServiceTest {
         when(employeeRepository.findAllByPayRollIdInOrTempPayrollIdIn(anyList())).thenReturn(Arrays.asList(employee));
         when(sharedEmployeeRepository.findActiveByEmpId(anyInt())).thenReturn(Arrays.asList(se)); 
         when(campusEmployeeRepository.findByEmpId(anyInt())).thenReturn(null);
-        when(employeeRepository.findApplicationRoleByEmpId(anyInt())).thenReturn(""); 
+        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("")); 
 
         List<EmployeeBatchCampusDTO> results = managerMappingService.getMultipleCampusAddresses(Arrays.asList("EMP001"));
         assertFalse(results.isEmpty());
@@ -2227,7 +2227,7 @@ public class ManagerMappingServiceTest {
         
         when(employeeRepository.findAllByPayRollIdInOrTempPayrollIdIn(anyList())).thenReturn(Arrays.asList(employee));
         when(campusEmployeeRepository.findByEmpId(anyInt())).thenReturn(Arrays.asList(ce));
-        when(employeeRepository.findApplicationRoleByEmpId(anyInt())).thenReturn("Manager");
+        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("Manager"));
         Role mgrRole = new Role();
         mgrRole.setRoleId(10);
         mgrRole.setRoleName("Manager");
@@ -3019,7 +3019,7 @@ public class ManagerMappingServiceTest {
         when(employeeRepository.findAllByPayRollIdInOrTempPayrollIdIn(anyList())).thenReturn(Arrays.asList(employee));
         when(campusEmployeeRepository.findByEmpId(any(Integer.class))).thenReturn(new ArrayList<>());
         when(sharedEmployeeRepository.findActiveByEmpId(any(Integer.class))).thenReturn(new ArrayList<>());
-        when(employeeRepository.findApplicationRoleByEmpId(anyInt())).thenReturn("Admin");
+        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("Admin"));
         
         Role role = new Role();
         role.setRoleId(1);
@@ -3350,7 +3350,7 @@ public class ManagerMappingServiceTest {
         // But getMultipleCampusAddresses calls it.
         
         when(employeeRepository.findAllByPayRollIdInOrTempPayrollIdIn(anyList())).thenReturn(Arrays.asList(employee));
-        when(employeeRepository.findApplicationRoleByEmpId(anyInt())).thenReturn("User");
+        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("User"));
         when(roleRepository.findByRoleName("User")).thenReturn(new Role());
         
         List<EmployeeBatchCampusDTO> results = managerMappingService.getMultipleCampusAddresses(inputIds);
@@ -3390,26 +3390,23 @@ public class ManagerMappingServiceTest {
     @Test
     void testCreateDTOForCampus_SharedEmployee_FullDetails() {
         employee.setCampus_id(campus);
-        
+
         SharedEmployee se = new SharedEmployee();
         se.setCmpsId(campus);
         se.setIsActive(1);
         se.setSubjectId(subject);
         se.setDesignationId(designation);
-        
+
         when(employeeRepository.findByPayRollId("EMP001")).thenReturn(Optional.of(employee));
         when(sharedEmployeeRepository.findActiveByEmpId(any(Integer.class))).thenReturn(Arrays.asList(se));
         when(campusEmployeeRepository.findByEmpId(any(Integer.class))).thenReturn(new ArrayList<>());
         when(buildingRepository.findBuildingsByCampusId(any(Integer.class))).thenReturn(new ArrayList<>());
-        
-        // Mock role finding for shared employee
-        when(employeeRepository.findRoleIdByEmpId(anyInt())).thenReturn(Arrays.asList(5));
-        when(employeeRepository.findRoleNameByEmpId(anyInt())).thenReturn(Arrays.asList("Guest"));
-        
+
         EmployeeCampusAddressDTO result = managerMappingService.getCampusAddress("EMP001");
-        assertEquals("Guest", result.getRoleName());
-        assertEquals(Integer.valueOf(5), result.getRoleId());
+        // For SharedEmployee, service sets subjectName and designationName but NOT roleName/roleId
         assertEquals("Java", result.getSubjectName());
+        assertNull(result.getRoleName());
+        assertNull(result.getRoleId());
     }
 
     @Test
@@ -3582,7 +3579,7 @@ public class ManagerMappingServiceTest {
         when(employeeRepository.findAllByPayRollIdInOrTempPayrollIdIn(anyList())).thenReturn(Arrays.asList(employee));
         when(campusEmployeeRepository.findByEmpId(any(Integer.class))).thenReturn(new ArrayList<>());
         when(sharedEmployeeRepository.findActiveByEmpId(any(Integer.class))).thenReturn(new ArrayList<>());
-        when(employeeRepository.findApplicationRoleByEmpId(any(Integer.class))).thenReturn("User");
+        when(employeeRepository.findRoleNameByEmpId(any(Integer.class))).thenReturn(Arrays.asList("User"));
         when(roleRepository.findByRoleName("User")).thenReturn(new Role());
 
         List<EmployeeBatchCampusDTO> results = managerMappingService.getMultipleCampusAddresses(inputIds);

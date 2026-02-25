@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.employee.dto.BackToCampusDTO;
 import com.employee.dto.CheckListUpdateDTO;
+import com.employee.dto.ForwardToCentralOfficeResponseDTO;
 import com.employee.dto.SalaryInfoDTO;
 import com.employee.dto.SalaryInfoSaveAtCODTO;
 import com.employee.entity.BankDetails;
@@ -187,7 +188,7 @@ class EmpSalaryInfoServiceTest {
         when(empPfDetailsRepository.findByEmployeeId(1)).thenReturn(Optional.empty());
         when(employeeCheckListStatusRepository.findByCheck_app_status_name(anyString())).thenReturn(Optional.of(new EmployeeCheckListStatus()));
 
-        SalaryInfoDTO result = empSalaryInfoService.forwardToCentralOffice(salaryInfoDTO);
+        ForwardToCentralOfficeResponseDTO result = empSalaryInfoService.forwardToCentralOffice(salaryInfoDTO);
         assertNotNull(result);
     }
 

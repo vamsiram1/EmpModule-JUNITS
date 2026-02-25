@@ -195,9 +195,12 @@ public class DropDownServiceTest {
         Department d = new Department();
         d.setDepartment_id(1);
         d.setDepartment_name("IT");
-        when(departmentRepo.findByEmpTypeId_EmpTypeIdAndIsActive(1, 1)).thenReturn(Arrays.asList(d));
+        com.employee.entity.BusinessType bt = new com.employee.entity.BusinessType();
+        bt.setBusinessTypeId(5);
+        when(businessTypeRepository.findByBusinessTypeNameIgnoreCase("Tech")).thenReturn(java.util.Optional.of(bt));
+        when(departmentRepo.findByEmpTypeId_EmpTypeIdAndDepartmentCategory_BusinessTypeIdAndIsActive(1, 5, 1)).thenReturn(Arrays.asList(d));
 
-        List<GenericDropdownDTO> result = dropDownService.getDepartments(1);
+        List<GenericDropdownDTO> result = dropDownService.getDepartments(1, "Tech");
         assertEquals(1, result.size());
         assertEquals("IT", result.get(0).getName());
     }
@@ -254,7 +257,7 @@ public class DropDownServiceTest {
         s.setSubject_name("Java");
         when(subjectRepo.findByIsActive(1)).thenReturn(Arrays.asList(s));
 
-        List<GenericDropdownDTO> result = dropDownService.getSubjects();
+        List<GenericDropdownDTO> result = dropDownService.getSubjects(null, null);
         assertEquals(1, result.size());
         assertEquals("Java", result.get(0).getName());
     }
@@ -743,14 +746,9 @@ public class DropDownServiceTest {
 
     @Test
     public void testGetDepartments_NullEmpTypeId() {
-        Department d = new Department();
-        d.setDepartment_id(1);
-        d.setDepartment_name("HR");
-        when(departmentRepo.findByIsActive(1)).thenReturn(Arrays.asList(d));
-
-        List<GenericDropdownDTO> result = dropDownService.getDepartments(null);
-        assertEquals(1, result.size());
-        assertEquals("HR", result.get(0).getName());
+        // Service throws IllegalArgumentException when empTypeId or categoryName is null
+        assertThrows(IllegalArgumentException.class, () -> dropDownService.getDepartments(null, "HR"));
+        assertThrows(IllegalArgumentException.class, () -> dropDownService.getDepartments(1, null));
     }
     @Test
     public void testGetBuildingDataBasedOnMainBuilding_ContactDesignationNull() {

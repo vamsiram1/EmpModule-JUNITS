@@ -24,7 +24,6 @@ import com.employee.dto.EmployeeFullDetailsDTO;
 import com.employee.dto.GenericDropdownDTO;
 import com.employee.entity.BusinessType;
 import com.employee.entity.CampusProfileView;
-import com.employee.entity.Department;
 import com.employee.entity.Designation;
 import com.employee.entity.EmpDetails;
 import com.employee.entity.EmpSubject;
@@ -194,13 +193,11 @@ public class CampusFlowServiceTest {
 
     @Test
     void testGetActiveDepartments() {
-        Department department = new Department();
-        department.setDepartment_id(1);
-        department.setDepartment_name("IT");
-        
-        when(departmentRepository.findByIsActive(1)).thenReturn(List.of(department));
+        List<GenericDropdownDTO> deptDTOs = List.of(new GenericDropdownDTO(1, "IT"));
 
-        List<GenericDropdownDTO> result = campusFlowService.getActiveDepartments();
+        when(departmentRepository.findActiveDepartmentNamesWithTypes()).thenReturn(deptDTOs);
+
+        List<GenericDropdownDTO> result = campusFlowService.getActiveDepartments(null);
 
         assertNotNull(result);
         assertEquals(1, result.size());
